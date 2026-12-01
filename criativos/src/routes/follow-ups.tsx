@@ -32,7 +32,8 @@ import {
   useIdentity,
 } from "@/components/IdentityControls";
 import { BB_LOGO_LABEL, bbScheme as findBBScheme, whenFontsReady, type Identity } from "@/lib/creative/bb";
-import { PexelsCredit, PexelsPicker } from "@/components/PexelsPicker";
+import { PexelsCredit, PexelsPicker, orientationFor } from "@/components/PexelsPicker";
+import { ImageSlot } from "@/components/ImageSlot";
 import type { PexelsPhoto } from "@/lib/pexels.functions";
 import { getGateStatus } from "@/lib/gate.functions";
 import {
@@ -73,7 +74,7 @@ export const Route = createFileRoute("/follow-ups")({
       {
         name: "description",
         content:
-          "Peças de follow-up GOVE em 1:1, 5:4 e Onepage (1920x1080): atualização de produto e confirmação de evento, com travas de marca e logomarca oficial.",
+          "Peças de follow-up GOVE em 1:1, 5:4, 4:5, Onepage, Story e LinkedIn: atualização de produto e confirmação de evento, com travas de marca e logomarca oficial.",
       },
     ],
   }),
@@ -264,8 +265,18 @@ function Followups() {
     try {
       const photo = await loadImageFromFile(file);
       setEvent((e) => ({ ...e, photo }));
+      setPhotoCredit(null);
     } catch {
       toast.error("Não foi possível carregar a foto.");
+    }
+  };
+
+  const onBgFile = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      setBgImage({ img: await loadImageFromFile(file), credit: null });
+    } catch {
+      toast.error("Não foi possível carregar a imagem.");
     }
   };
 
@@ -278,9 +289,10 @@ function Followups() {
         <section aria-label="Prévia" className="order-1 min-w-0">
           <div className="space-y-3 rounded-xl border border-border bg-card p-3 sm:p-4 lg:sticky lg:top-20">
             <div className="mx-auto max-w-[640px]">
+              {/* Altura limitada: Story (9:16) e 4:5 cabem na tela sem rolar. */}
               <canvas
                 ref={canvasRef}
-                className="w-full rounded-lg border border-border"
+                className="mx-auto block h-auto max-h-[max(20rem,calc(100dvh-17rem))] w-auto max-w-full rounded-lg border border-border"
                 aria-label="Prévia do follow-up"
               />
             </div>
@@ -448,6 +460,7 @@ function Followups() {
               </>
             ) : (
               <>
+                <ImageSlot label="foto do colaborador" onFiles={(files) => onPhoto(files[0])}>
                 <div className="flex items-center gap-2">
                   <label className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-border px-3 text-sm font-medium text-primary transition-colors focus-within:ring-2 focus-within:ring-ring hover:bg-muted">
                     <ImageSquare className="size-5" aria-hidden="true" />
@@ -457,7 +470,10 @@ function Followups() {
                       accept="image/*"
                       aria-label="Foto do colaborador"
                       className="sr-only"
-                      onChange={(e) => void onPhoto(e.target.files?.[0])}
+                      onChange={(e) => {
+                        void onPhoto(e.target.files?.[0]);
+                        e.target.value = "";
+                      }}
                     />
                   </label>
                   {event.photo && (
@@ -486,6 +502,7 @@ function Followups() {
                     setPhotoCredit(photo);
                   }}
                 />
+                </ImageSlot>
                 <div className="space-y-1">
                   <Label htmlFor="fu-name">Nome do colaborador</Label>
                   <Input
@@ -593,6 +610,7 @@ function Followups() {
                   ? "Foto de fundo com sobreposição na cor acima (contraste ≥ 4,5:1 garantido)."
                   : "Opcional: foto de fundo, coberta pela cor acima para manter o contraste."}
             </p>
+            <ImageSlot label="foto de fundo" onFiles={(files) => onBgFile(files[0])}>
             <div className="flex items-center gap-2">
               <label className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-border px-3 text-sm font-medium text-primary transition-colors focus-within:ring-2 focus-within:ring-ring hover:bg-muted">
                 <ImageSquare className="size-5" aria-hidden="true" />
@@ -602,14 +620,9 @@ function Followups() {
                   accept="image/*"
                   aria-label="Foto de fundo"
                   className="sr-only"
-                  onChange={async (e) => {
-                    const f = e.target.files?.[0];
-                    if (!f) return;
-                    try {
-                      setBgImage({ img: await loadImageFromFile(f), credit: null });
-                    } catch {
-                      toast.error("Não foi possível carregar a imagem.");
-                    }
+                  onChange={(e) => {
+                    void onBgFile(e.target.files?.[0]);
+                    e.target.value = "";
                   }}
                 />
               </label>
@@ -628,10 +641,11 @@ function Followups() {
             </div>
             {bgImage?.credit && <PexelsCredit photo={bgImage.credit} />}
             <PexelsPicker
-              orientation={format === "1x1" ? "square" : "landscape"}
+              orientation={orientationFor(size.w, size.h)}
               label="Buscar foto de fundo no Pexels"
               onPick={(img, photo) => setBgImage({ img, credit: photo })}
             />
+            </ImageSlot>
           </Section>
 
           <Section

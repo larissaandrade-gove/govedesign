@@ -67,6 +67,7 @@ export function CreativeCard({ spec, index, onReload, onRecolor }: Props) {
       a.download = `gove-criativo-${index + 1}-${canvas.width}x${canvas.height}.png`;
       a.click();
       URL.revokeObjectURL(url);
+      toast.success(`Criativo ${index + 1} baixado em PNG.`);
     }, "image/png");
   };
 

@@ -1,6 +1,6 @@
 /**
- * Gerador de follow-ups: peças de comunicação interna/relacionamento em 1:1
- * (1080×1080), 5:4 (1350×1080) e Onepage (1920×1080), com as mesmas travas de marca do gerador de
+ * Gerador de follow-ups: peças de comunicação interna/relacionamento nos
+ * formatos oficiais (1:1, 5:4, 4:5, Onepage, Story e LinkedIn), com as mesmas travas de marca do gerador de
  * criativos — fundos da biblioteca, textos só na paleta oficial com contraste
  * ≥ 4,5:1 e logomarca oficial escolhida pelo contraste do fundo real.
  *
@@ -43,14 +43,17 @@ import {
   type LogoVariantId,
 } from "./logos";
 
-export type FollowupFormat = "1x1" | "5x4" | "onepage";
+export type FollowupFormat = "1x1" | "5x4" | "4x5" | "onepage" | "story" | "linkedin";
 export type FollowupModel = "product" | "event";
 export type FollowupMarker = "check" | "zap" | "arrow" | "dot" | "number";
 
 export const FOLLOWUP_FORMATS: { key: FollowupFormat; label: string; w: number; h: number }[] = [
   { key: "1x1", label: "Quadrado 1:1 (1080x1080)", w: 1080, h: 1080 },
   { key: "5x4", label: "Horizontal 5:4 (1350x1080)", w: 1350, h: 1080 },
+  { key: "4x5", label: "Vertical 4:5 (1080x1350)", w: 1080, h: 1350 },
   { key: "onepage", label: "Onepage (1920x1080)", w: 1920, h: 1080 },
+  { key: "story", label: "Story 9:16 (1080x1920)", w: 1080, h: 1920 },
+  { key: "linkedin", label: "LinkedIn 1.91:1 (1920x1005)", w: 1920, h: 1005 },
 ];
 
 /** Formato padrão dos follow-ups (horizontal 5:4). */
@@ -63,7 +66,9 @@ const LEGACY_FOLLOWUP_FORMATS: Record<string, FollowupFormat> = {
   "square-1200": "1x1",
   "landscape-54": "5x4",
   "onepage-169": "onepage",
-  "linkedin-191": "onepage",
+  "feed-45": "4x5",
+  "story-916": "story",
+  "linkedin-191": "linkedin",
 };
 
 /** Normaliza qualquer chave recebida para um formato de follow-up permitido. */
@@ -596,9 +601,15 @@ function renderFollowupOnce(
 
   if (spec.model === "product") {
     const p = spec.product;
-    const square = W === H;
-    const logoH = 60;
-    const lb = drawLogo(M, M, logoH);
+    // Quadrado e verticais (4:5, Story) usam as medidas do quadrado (1080 de largura).
+    const square = W <= H;
+    const tall = H > W;
+    // Story: título e itens maiores para ocupar a altura.
+    const PS = H >= 1800 ? 1.2 : 1;
+    const logoH = Math.round(60 * PS);
+    // Story: logo e CTA fora das faixas cobertas pela interface do app (topo e base).
+    const MY = H >= 1800 ? 180 : M;
+    const lb = drawLogo(M, MY, logoH);
     const version = level >= 3 ? "" : p.version.trim();
     if (p.version.trim() && !version) omitted++;
     if (version) {
@@ -613,17 +624,17 @@ function renderFollowupOnce(
       }
       ctx.textAlign = "right";
       ctx.textBaseline = "middle";
-      ctx.fillStyle = textColor("Versão/data", [ink(version, W - M, M + logoH / 2)], t.meta, bb?.text);
-      ctx.fillText(version, W - M, M + logoH / 2);
-      regUnion("versão", [ink(version, W - M, M + logoH / 2)]);
+      ctx.fillStyle = textColor("Versão/data", [ink(version, W - M, MY + logoH / 2)], t.meta, bb?.text);
+      ctx.fillText(version, W - M, MY + logoH / 2);
+      regUnion("versão", [ink(version, W - M, MY + logoH / 2)]);
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
       textPairs.push(["Versão/data", t.meta, t.bgs]);
     }
 
     const contentW = W - M * 2;
-    let y = M + logoH + (square ? 56 : 64);
-    const titleMax = level >= 1 ? MIN_TITLE + 8 : square ? 68 : 76;
+    let y = MY + logoH + (square ? 56 : 64);
+    const titleMax = level >= 1 ? MIN_TITLE + 8 : Math.round((square ? 68 : 76) * PS);
     const title = fit(
       ctx,
       p.title.trim() || "Novidades",
@@ -634,6 +645,53 @@ function renderFollowupOnce(
       MIN_TITLE,
     );
     if (title.clipped) fitsOk = false;
+    const afterTitle = title.lines.length * title.size * 1.12 + 20 + 8 + (square ? 40 : 48);
+
+    const cta = level >= 4 ? "" : p.cta.trim();
+    if (p.cta.trim() && !cta) omitted++;
+    const ctaFont = Math.round(32 * PS);
+    const ctaPadX = Math.round(32 * PS);
+    const ctaH = Math.round(76 * PS);
+    const bottom = H - MY - (cta ? ctaH + 36 : 0);
+
+    // Itens: maior fonte que cabe (na altura e sem reticências); depois 1 linha
+    // por item; por fim omite os finais.
+    let items = p.items
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, FOLLOWUP_MAX.items);
+    const maxItemLines = level >= 2 ? 1 : tall ? 3 : 2;
+    const iconFor = (s: number) => Math.round(s * 1.45);
+    const measure = (list: string[], size: number) => {
+      const icon = iconFor(size);
+      const textW = contentW - icon - 28;
+      ctx.font = `500 ${size}px ${BODY_FONT}`;
+      let clipped = false;
+      const rows = list.map((it) => {
+        const r = clampLines(ctx, wrap(ctx, it, textW), maxItemLines, textW);
+        if (r.clipped) clipped = true;
+        return { lines: r.lines, h: Math.max(icon, size * 1.3) + (r.lines.length - 1) * size * 1.3 };
+      });
+      const total =
+        rows.reduce((acc, l) => acc + l.h, 0) + Math.max(0, list.length - 1) * size * 0.75;
+      return { rows, total, clipped };
+    };
+    const room = bottom - (y + afterTitle);
+    let size = Math.round((square ? 38 : 40) * PS);
+    let layout = measure(items, size);
+    while ((layout.total > room || layout.clipped) && size > MIN_BODY) {
+      size -= 2;
+      layout = measure(items, size);
+    }
+    while (layout.total > room && items.length > 1 && level >= 5) {
+      items = items.slice(0, -1);
+      omitted++;
+      layout = measure(items, size);
+    }
+    if (layout.clipped) fitsOk = false;
+    // Verticais: título e itens centralizados entre o cabeçalho e o CTA.
+    if (tall) y += Math.max(0, (room - layout.total) / 2);
+
     ctx.font = `${TITLE_W} ${title.size}px ${TITLE_FONT}`;
     ctx.fillStyle = bb
       ? bbText(
@@ -657,44 +715,6 @@ function renderFollowupOnce(
     reg("faixa", M, y, 96, 8);
     y += 8 + (square ? 40 : 48);
 
-    const cta = level >= 4 ? "" : p.cta.trim();
-    if (p.cta.trim() && !cta) omitted++;
-    const ctaFont = 32;
-    const ctaPadX = 32;
-    const ctaH = 76;
-    const bottom = H - M - (cta ? ctaH + 36 : 0);
-
-    // Itens: maior fonte que cabe; depois 1 linha por item; por fim omite os finais.
-    let items = p.items
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .slice(0, FOLLOWUP_MAX.items);
-    const maxItemLines = level >= 2 ? 1 : 2;
-    const iconFor = (s: number) => Math.round(s * 1.45);
-    const measure = (list: string[], size: number) => {
-      const icon = iconFor(size);
-      const textW = contentW - icon - 28;
-      ctx.font = `500 ${size}px ${BODY_FONT}`;
-      const rows = list.map((it) => {
-        const { lines, clipped } = clampLines(ctx, wrap(ctx, it, textW), maxItemLines, textW);
-        if (clipped) fitsOk = false;
-        return { lines, h: Math.max(icon, size * 1.3) + (lines.length - 1) * size * 1.3 };
-      });
-      const total =
-        rows.reduce((acc, l) => acc + l.h, 0) + Math.max(0, list.length - 1) * size * 0.75;
-      return { rows, total };
-    };
-    let size = square ? 38 : 40;
-    let layout = measure(items, size);
-    while (layout.total > bottom - y && size > MIN_BODY) {
-      size -= 2;
-      layout = measure(items, size);
-    }
-    while (layout.total > bottom - y && items.length > 1 && level >= 5) {
-      items = items.slice(0, -1);
-      omitted++;
-      layout = measure(items, size);
-    }
     const icon = iconFor(size);
     items.forEach((_, i) => {
       const l = layout.rows[i]!;
@@ -755,7 +775,7 @@ function renderFollowupOnce(
       ctx.font = `${BODY_STRONG_W} ${ctaFont}px ${BODY_FONT}`;
       const tw = ctx.measureText(cta).width;
       const bw = Math.min(contentW, tw + ctaPadX * 2 + 44);
-      const by = H - M - ctaH;
+      const by = H - MY - ctaH;
       const ctaFill = bb ? bbShape({ x: M, y: by, w: bw, h: ctaH }, [bb.button]) : t.accent;
       ctx.fillStyle = ctaFill;
       roundRect(ctx, M, by, bw, ctaH, ctaH / 2);
@@ -781,43 +801,68 @@ function renderFollowupOnce(
     }
   } else {
     const e = spec.event;
-    const square = W === H;
-    const shrink = level >= 4 ? 0.7 : level >= 1 ? 0.84 : 1;
-    const D = Math.round((square ? 360 : 500) * shrink);
+    // Quadrado e verticais (4:5, Story): foto em cima e texto centralizado.
+    // Horizontais (5:4, Onepage, LinkedIn): foto à esquerda e texto à direita.
+    const square = W <= H;
+    const tall = H > W;
+    // Story (1080×1920): textos, data e logo maiores para ocupar a altura.
+    const S = H >= 1800 ? 1.25 : 1;
+    let shrink = level >= 4 ? 0.7 : level >= 1 ? 0.84 : 1;
+    const baseD = !square ? 500 : H >= 1800 ? 620 : tall ? 440 : 360;
+    let D = Math.round(baseD * shrink);
     const ring = square ? 12 : 14;
     const name = e.name.trim() || "Nome do colaborador";
     const kicker = level >= 3 ? "" : e.kicker.trim();
     if (e.kicker.trim() && !kicker) omitted++;
     const when = formatEventDate(e.date, e.time);
 
-    const textW = square ? W - M * 2 : W - (M + 20 + D + 88) - M;
-    const kickerSize = 28;
-    const nameFit = fit(
-      ctx,
-      name,
-      (s) => `${TITLE_W} ${s}px ${TITLE_FONT}`,
-      textW,
-      square ? 1 : 2,
-      square ? 60 : 72,
-      MIN_TITLE,
-    );
-    const eventLines = Math.max(1, (square ? 2 : 3) - (level >= 2 ? 1 : 0));
+    const textWFor = (d: number) => (square ? W - M * 2 : W - (M + 20 + d + 88) - M);
+    const kickerSize = Math.round(28 * S);
+    const fitName = (d: number, lines: number) =>
+      fit(
+        ctx,
+        name,
+        (s) => `${TITLE_W} ${s}px ${TITLE_FONT}`,
+        textWFor(d),
+        lines,
+        Math.round((square ? (tall ? 68 : 60) : 72) * S),
+        MIN_TITLE,
+      );
+    let nameFit = fitName(D, square && !tall ? 1 : 2);
+    // Nome longo sem reticências: no quadrado ganha 2ª linha; nos horizontais a
+    // foto diminui (até 70%) para abrir espaço ao texto.
+    if (nameFit.clipped && square && !tall) nameFit = fitName(D, 2);
+    if (!square)
+      for (const k of [0.84, 0.7]) {
+        if (!nameFit.clipped || shrink <= k) break;
+        shrink = k;
+        D = Math.round(baseD * k);
+        nameFit = fitName(D, 2);
+      }
+    const textW = textWFor(D);
+    const eventLines = Math.max(1, (square && !tall ? 2 : 3) - (level >= 2 ? 1 : 0));
     const eventFit = fit(
       ctx,
       e.event.trim(),
       (s) => `500 ${s}px ${BODY_FONT}`,
       textW,
       eventLines,
-      square ? 34 : 40,
+      Math.round((square && !tall ? 34 : 40) * S),
       MIN_BODY,
     );
     if (nameFit.clipped || eventFit.clipped) fitsOk = false;
-    const pillH = 64;
+    // Pílula da data: altura, fonte, ícone e respiros (×S no Story).
+    const pillH = 64 * S;
+    const pillFont = Math.round(30 * S);
+    const pillPad = 20 * S;
+    const pillSlot = 36 * S;
+    const pillGap = 16 * S;
+    const pillIcon = 32 * S;
     const blockH =
-      (kicker ? kickerSize + 20 : 0) +
+      (kicker ? kickerSize + 20 * S : 0) +
       nameFit.lines.length * nameFit.size * 1.12 +
-      (eventFit.lines.length ? 16 + eventFit.lines.length * eventFit.size * 1.3 : 0) +
-      (when ? 32 + pillH : 0);
+      (eventFit.lines.length ? 16 * S + eventFit.lines.length * eventFit.size * 1.3 : 0) +
+      (when ? 32 * S + pillH : 0);
 
     let cx: number;
     let cy: number;
@@ -825,17 +870,17 @@ function renderFollowupOnce(
     let align: CanvasTextAlign;
     let y: number;
     if (square) {
-      const logoH = 56;
+      const logoH = Math.round(56 * S);
       const lb = bb ? logoDims(logoH) : logoBox("logotipo", logoH);
       const lh = Math.max(logoH, lb.h);
-      const stack = lh + 48 + D + ring * 2 + 36 + blockH;
+      const stack = lh + 48 * S + D + ring * 2 + 36 * S + blockH;
       const top = Math.max(M - 16, (H - stack) / 2);
       drawLogo((W - lb.w) / 2, top, logoH);
       cx = W / 2;
-      cy = top + lh + 48 + ring + D / 2;
+      cy = top + lh + 48 * S + ring + D / 2;
       textX = W / 2;
       align = "center";
-      y = cy + D / 2 + ring + 36;
+      y = cy + D / 2 + ring + 36 * S;
     } else {
       const logoH = 60;
       drawLogo(M, M, logoH);
@@ -903,7 +948,7 @@ function renderFollowupOnce(
       ctx.fillText(kicker.toUpperCase(), textX, y, textW);
       regUnion("chamada", [ink(kicker.toUpperCase(), textX, y)]);
       textPairs.push(["Chamada", kc, t.bgs]);
-      y += kickerSize + 20;
+      y += kickerSize + 20 * S;
     }
     ctx.font = `${TITLE_W} ${nameFit.size}px ${TITLE_FONT}`;
     ctx.fillStyle = bb
@@ -922,7 +967,7 @@ function renderFollowupOnce(
     regUnion("nome", nInk);
     textPairs.push(["Nome", t.title, t.bgs]);
     if (eventFit.lines.length) {
-      y += 16;
+      y += 16 * S;
       ctx.font = `500 ${eventFit.size}px ${BODY_FONT}`;
       ctx.fillStyle = bb
         ? bbText(
@@ -941,10 +986,10 @@ function renderFollowupOnce(
       textPairs.push(["Evento", t.body, t.bgs]);
     }
     if (when) {
-      y += 32;
-      ctx.font = `${BODY_STRONG_W} 30px ${BODY_FONT}`;
+      y += 32 * S;
+      ctx.font = `${BODY_STRONG_W} ${pillFont}px ${BODY_FONT}`;
       const tw = ctx.measureText(when).width;
-      const pw = Math.min(textW, tw + 40 + 36 + 16);
+      const pw = Math.min(textW, tw + pillPad * 2 + pillSlot + pillGap);
       const px = align === "center" ? textX - pw / 2 : textX;
       const pillFill = bb ? bbShape({ x: px, y, w: pw, h: pillH }, [bb.button]) : t.accent;
       ctx.fillStyle = pillFill;
@@ -953,20 +998,22 @@ function renderFollowupOnce(
       reg("data", px, y, pw, pillH);
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      const wInk = ink(when, px + 20 + 36 + 16, y + pillH / 2 + 1);
+      const textLeft = px + pillPad + pillSlot + pillGap;
+      const textMax = pw - (pillPad * 2 + pillSlot + pillGap);
+      const wInk = ink(when, textLeft, y + pillH / 2 + 1);
       const pillFg = bb
         ? bbText(
             "Data",
             [
-              { ...wInk, w: Math.min(wInk.w, pw - 92) },
-              { x: px + 22, y: y + pillH / 2 - 16, w: 32, h: 32 },
+              { ...wInk, w: Math.min(wInk.w, textMax) },
+              { x: px + pillPad + 2 * S, y: y + pillH / 2 - pillIcon / 2, w: pillIcon, h: pillIcon },
             ],
             bb.buttonText,
           )
         : t.onAccent;
-      glyph(ctx, "calendar", px + 20 + 18, y + pillH / 2, 32, pillFg, 2.4);
+      glyph(ctx, "calendar", px + pillPad + pillSlot / 2, y + pillH / 2, pillIcon, pillFg, 2.4);
       ctx.fillStyle = pillFg;
-      ctx.fillText(when, px + 20 + 36 + 16, y + pillH / 2 + 1, pw - 92);
+      ctx.fillText(when, textLeft, y + pillH / 2 + 1, textMax);
       ctx.textBaseline = "top";
       textPairs.push(["Data", pillFg, [pillFill]]);
     }

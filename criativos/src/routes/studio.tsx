@@ -56,6 +56,7 @@ import { ExpertFields } from "@/components/ExpertFields";
 import { AppHeader, FormatChip, Section } from "@/components/AppChrome";
 import { type PexelsPhoto } from "@/lib/pexels.functions";
 import { PexelsCredit, PexelsPicker, orientationFor } from "@/components/PexelsPicker";
+import { ImageSlot } from "@/components/ImageSlot";
 import {
   BG_PRESETS,
   STUDIO_LAYOUTS,
@@ -255,7 +256,6 @@ function Studio() {
   const [logoVariants, setLogoVariants] = useState<LogoVariantId[]>(ALL_LOGO_VARIANTS);
   const [logoResult, setLogoResult] = useState<LogoRender | null>(null);
   const [report, setReport] = useState<ComplianceReport | null>(null);
-  const [dragging, setDragging] = useState(false);
   const [pending, setPending] = useState<{ img: HTMLImageElement; name: string } | null>(null);
 
   // Busca Pexels (terceira origem de fundo)
@@ -716,21 +716,11 @@ function Studio() {
               })}
             </div>
 
+            {/* Arrastar, colar e link: tratados pelo ImageSlot (mesmo caminho do envio). */}
+            <ImageSlot label="imagem de fundo" onFiles={(files) => handleFiles(files)}>
             <label
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragging(true);
-              }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragging(false);
-                void handleFiles(e.dataTransfer.files);
-              }}
               title="Arraste uma imagem ou um criativo pronto para remixar"
-              className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed px-3 py-2 text-sm font-medium text-primary transition-colors focus-within:ring-2 focus-within:ring-ring ${
-                dragging ? "border-primary bg-primary/5" : "border-border hover:bg-muted"
-              }`}
+              className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed border-border px-3 py-2 text-sm font-medium text-primary transition-colors focus-within:ring-2 focus-within:ring-ring hover:bg-muted"
             >
               <UploadSimple className="size-5 shrink-0" aria-hidden="true" />
               Enviar ou arrastar imagem
@@ -738,7 +728,10 @@ function Studio() {
                 type="file"
                 accept="image/*"
                 className="sr-only"
-                onChange={(e) => void handleFiles(e.target.files)}
+                onChange={(e) => {
+                  void handleFiles(e.target.files ? Array.from(e.target.files) : null);
+                  e.target.value = "";
+                }}
               />
             </label>
 
@@ -747,6 +740,7 @@ function Studio() {
               onPick={usePexelsPhoto}
               label="Buscar imagens no Pexels"
             />
+            </ImageSlot>
 
             {pending && (
               <div className="space-y-2 rounded-lg border border-border p-2">

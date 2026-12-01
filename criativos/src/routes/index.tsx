@@ -61,6 +61,7 @@ import { ICONS } from "@/lib/creative/icons";
 import { getGateStatus, signOut } from "@/lib/gate.functions";
 import { type PexelsPhoto } from "@/lib/pexels.functions";
 import { PexelsCredit, PexelsPicker, orientationFor } from "@/components/PexelsPicker";
+import { ImageSlot } from "@/components/ImageSlot";
 import {
   BB_PANEL,
   BG_PRESETS,
@@ -603,6 +604,12 @@ function Index() {
 
   const handleBackgrounds = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    await addBackgroundFiles(files);
+  };
+
+  /** Envio, link, colar e arrastar: mesmas fotos de fundo do lote. */
+  const addBackgroundFiles = async (files: File[]) => {
     if (!files.length) return;
     try {
       const loaded = await Promise.all(
@@ -619,7 +626,6 @@ function Index() {
     } catch {
       toast.error("Não foi possível ler uma das imagens.");
     }
-    e.target.value = "";
   };
 
   const setBackgroundTone = (i: number, tone: "light" | "dark") =>
@@ -835,7 +841,7 @@ function Index() {
               </SettingRow>
 
               {useImage ? (
-                <>
+                <ImageSlot label="foto de fundo" multiple onFiles={addBackgroundFiles}>
                   <label className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-border px-3 text-sm font-medium text-primary transition-colors focus-within:ring-2 focus-within:ring-ring hover:bg-muted">
                     <ImageSquare className="size-5" aria-hidden="true" />
                     Adicionar imagens
@@ -910,7 +916,7 @@ function Index() {
                     onPick={addPexelsPhoto}
                     label="Buscar imagens no Pexels"
                   />
-                </>
+                </ImageSlot>
               ) : isBB ? (
                 <p className="text-xs text-muted-foreground">
                   No modo Banco do Brasil o fundo é a cor sólida do esquema escolhido em Cores.

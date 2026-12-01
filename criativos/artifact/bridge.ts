@@ -4,20 +4,32 @@
  * transferência e a gravação de vídeo do app por estas funções.
  */
 import { toast } from "sonner";
-import { saveFile, saveOutcomeText, type SaveOutcome } from "@gove/runtime";
+import { saveFileDetailed, saveOutcomeText, type SaveOutcome } from "@gove/runtime";
 
 /* --------------------------------------------------------------- downloads */
 
 const extOfType = (type: string) => (type.includes("mp4") ? "mp4" : type.includes("webm") ? "webm" : null);
 
-/** Salva um arquivo pelo `saveFile()` do runtime, avisando o resultado. */
+/**
+ * Salva um arquivo pelo `saveFileDetailed()` do runtime e avisa o resultado
+ * real: o sucesso só é anunciado (por quem chama) quando o retorno é `saved`.
+ */
 export async function saveDownload(blob: Blob, filename: string): Promise<SaveOutcome> {
   let name = filename;
   // O vídeo sai no formato que o navegador grava (MP4 nativo ou WebM).
   const videoExt = blob.type.startsWith("video/") ? extOfType(blob.type) : null;
   if (videoExt) name = name.replace(/\.(mp4|webm)$/i, "") + "." + videoExt;
-  const outcome = await saveFile(name, blob);
-  if (outcome === "declined") toast("Download cancelado.");
+  let outcome: SaveOutcome;
+  try {
+    const r = await saveFileDetailed(name, blob);
+    outcome = r.outcome;
+    // Diagnóstico: janela usada e tentativas (ex.: principal:saved, ponte:ponte_sem_resposta).
+    console.info(`[criativos] download ${name}: ${r.outcome} (${r.code}; ${(r.attempts ?? []).join(", ")})`);
+  } catch (e) {
+    console.error("[criativos] download falhou", e);
+    outcome = "error";
+  }
+  if (outcome === "declined") toast(saveOutcomeText(outcome) ?? "Download cancelado.");
   else if (outcome !== "saved") toast.error(saveOutcomeText(outcome) ?? "Não foi possível salvar o arquivo.");
   return outcome;
 }

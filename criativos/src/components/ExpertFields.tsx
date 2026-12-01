@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { loadImageFromFile, type ExpertMaterial } from "@/lib/creative/renderer";
+import { ImageSlot } from "@/components/ImageSlot";
 
 export function ExpertFields({
   value,
@@ -17,6 +18,19 @@ export function ExpertFields({
   const id = useId();
   const [loading, setLoading] = useState(false);
   const missing = !value.name.trim().includes(" ") || !value.role.trim() || !value.photo;
+  /** Envio, link, colar e arrastar chegam aqui. */
+  const loadPhoto = async (file: File | undefined) => {
+    if (!file) return;
+    setLoading(true);
+    try {
+      const photo = await loadImageFromFile(file);
+      onChange({ ...value, photo });
+    } catch {
+      toast.error("Não foi possível carregar a foto do especialista.");
+    } finally {
+      setLoading(false);
+    }
+  };
   return (
     <section className="rounded-xl border border-border bg-card">
       <div className="flex min-h-12 items-center gap-3 px-3">
@@ -55,6 +69,7 @@ export function ExpertFields({
               onChange={(e) => onChange({ ...value, role: e.target.value })}
             />
           </div>
+          <ImageSlot label="foto do especialista" onFiles={(files) => loadPhoto(files[0])}>
           <div className="flex items-center gap-3">
             {value.photo && (
               <img
@@ -73,18 +88,9 @@ export function ExpertFields({
                 aria-label="Foto do especialista"
                 className="sr-only"
                 disabled={loading}
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  setLoading(true);
-                  try {
-                    const photo = await loadImageFromFile(file);
-                    onChange({ ...value, photo });
-                  } catch {
-                    toast.error("Não foi possível carregar a foto do especialista.");
-                  } finally {
-                    setLoading(false);
-                  }
+                onChange={(e) => {
+                  void loadPhoto(e.target.files?.[0]);
+                  e.target.value = "";
                 }}
               />
             </label>
@@ -101,6 +107,7 @@ export function ExpertFields({
               </Button>
             )}
           </div>
+          </ImageSlot>
           {missing && (
             <p className="text-xs text-muted-foreground" role="status">
               Preencha nome e sobrenome, cargo e foto do especialista.

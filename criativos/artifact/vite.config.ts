@@ -71,6 +71,7 @@ export default defineConfig({
       { find: /^@tanstack\/react-start$/, replacement: path.resolve(here, "shims/react-start.ts") },
       { find: /^@\/lib\/gate\.functions$/, replacement: path.resolve(here, "shims/gate.ts") },
       { find: /^@\/lib\/pexels\.functions$/, replacement: path.resolve(here, "shims/pexels.ts") },
+      { find: /^@\/lib\/image-source$/, replacement: path.resolve(here, "shims/image-source.ts") },
       { find: /^@artifact\/bridge$/, replacement: path.resolve(here, "bridge.ts") },
       { find: /^@gove\/runtime$/, replacement: path.resolve(repoRoot, "artifact-runtime/index.ts") },
       { find: /^@\//, replacement: path.resolve(appRoot, "src") + "/" },
