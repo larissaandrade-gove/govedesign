@@ -36,7 +36,7 @@ export const TEAMS: Team[] = [
     label: 'Marketing',
     description: 'Todos os apps, com o encurtador de links em primeiro.',
     icon: Megaphone,
-    apps: ['links', 'criativos', 'lp', 'studio-cards', 'eventos', 'atualizacoes', 'print-studio', 'cases'],
+    apps: ['links', 'criativos', 'lp', 'studio-cards', 'eventos', 'atualizacoes', 'print-studio'],
     compact: true,
   },
   {
@@ -56,9 +56,9 @@ export const TEAMS: Team[] = [
   {
     id: 'vendas',
     label: 'Vendas e pré-vendas',
-    description: 'Cases de municípios, cards, criativos de mídia paga e confirmação de evento.',
+    description: 'Cards, criativos de mídia paga e confirmação de evento.',
     icon: ChartLineUp,
-    apps: ['cases', 'studio-cards', 'criativos', 'eventos'],
+    apps: ['studio-cards', 'criativos', 'eventos'],
   },
   {
     id: 'apoio-ia',
@@ -69,6 +69,21 @@ export const TEAMS: Team[] = [
     instrucoes: INSTRUCOES.map((s) => s.id),
   },
 ];
+
+/** Mini-seção "Cards": apps de peças em card, mostrados juntos quando a equipe tem 2 ou mais. */
+export const CARD_GROUP = {
+  label: 'Cards',
+  description: 'Peças em card para redes e eventos: atualização de produto, mídia paga, confirmação de presença e studio livre.',
+  apps: ['atualizacoes', 'criativos', 'eventos', 'studio-cards'],
+} as const;
+
+/** Divide os apps da equipe em "Cards" (grupo, quando há 2 ou mais) e o restante, sem repetir app. */
+export function splitCardApps(apps: GoveApp[]): { cards: GoveApp[]; others: GoveApp[] } {
+  const inGroup = (a: GoveApp) => (CARD_GROUP.apps as readonly string[]).includes(a.id);
+  const cards = CARD_GROUP.apps.map((id) => apps.find((a) => a.id === id)).filter((a): a is GoveApp => !!a);
+  if (cards.length < 2) return { cards: [], others: apps };
+  return { cards, others: apps.filter((a) => !inGroup(a)) };
+}
 
 export const teamById = (id: string | null | undefined) => TEAMS.find((t) => t.id === id) ?? null;
 

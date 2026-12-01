@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion';
 import { ArrowRight, ArrowsLeftRight, Books, CaretRight, Desktop, Star, Ticket } from '@phosphor-icons/react';
 import type { GoveApp } from '../data/apps';
-import { teamApps, type Team } from '../data/teams';
+import { CARD_GROUP, splitCardApps, teamApps, type Team } from '../data/teams';
 import { isOpen, useStatuses } from '../lib/appStatus';
 import { fadeUp, stagger } from '../lib/motion';
 import { appHref } from '../lib/router';
@@ -110,6 +110,58 @@ function AppRow({ app, state }: { app: GoveApp; state: CardState }) {
   );
 }
 
+/** Card da mini-seção "Cards": tela do app no mesmo formato, nome e uma linha; altura igual na grade. */
+function CardTile({ app, state }: { app: GoveApp; state: CardState }) {
+  const Icon = app.icon;
+  const shot = app.shots[0];
+  return (
+    <a
+      href={state.href}
+      aria-disabled={!state.href || undefined}
+      aria-label={state.label}
+      className={`${cardBase} flex-col shadow-sm ${state.href ? cardLive : 'cursor-default'}`}
+    >
+      <span className="relative block aspect-[16/10] shrink-0 overflow-hidden bg-surface">
+        {shot && <img src={shot.src} alt="" loading="lazy" className={`absolute inset-0 h-full w-full object-cover object-top ${state.href ? '' : 'opacity-60'}`} />}
+      </span>
+      <span className="flex flex-1 flex-col gap-space-1 p-space-2">
+        <span className="flex items-center gap-space-1">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-secondary text-highlight" aria-hidden>
+            <Icon className="size-5" />
+          </span>
+          <span className="min-w-0 flex-1 font-display text-body font-bold leading-snug text-text-primary">{app.name}</span>
+          {state.badge}
+        </span>
+        <span className="line-clamp-2 text-caption text-text-secondary">{app.tagline}</span>
+        {state.href && (
+          <span className="mt-auto inline-flex items-center gap-1 pt-space-1 text-caption font-semibold text-link">
+            Abrir <ArrowRight className="size-4" aria-hidden />
+          </span>
+        )}
+      </span>
+    </a>
+  );
+}
+
+/** Mini-seção "Cards": os apps de peças em card juntos (4 por linha no computador, 2 no tablet, 1 no celular). */
+function CardsSection({ apps, states, spaced }: { apps: GoveApp[]; states: Record<string, CardState>; spaced: boolean }) {
+  return (
+    <section aria-labelledby="studio-cards-grupo" className={`flex flex-col gap-space-1 ${spaced ? 'pt-space-2' : ''}`}>
+      <h3 id="studio-cards-grupo" className="font-display text-body-large font-bold text-text-primary">
+        {CARD_GROUP.label}
+      </h3>
+      <p className="text-body text-text-secondary">{CARD_GROUP.description}</p>
+      <ul className="mt-space-1 grid grid-cols-1 gap-space-2 md:grid-cols-2 xl:grid-cols-4" aria-label={`Apps de ${CARD_GROUP.label.toLowerCase()}`}>
+        {apps.map((a) => (
+          <li key={a.id}>
+            <CardTile app={a} state={states[a.id]} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** Atalho para Solicitações e Instruções, no fim do studio. */
 function Shortcut({ href, icon: Icon, title, text }: { href: string; icon: typeof Ticket; title: string; text: string }) {
   return (
@@ -131,7 +183,9 @@ export function TeamStudio({ team }: { team: Team }) {
   const apps = teamApps(team);
   const states = useCardStates(apps);
   const Icon = team.icon;
-  const [first, ...rest] = apps;
+  // Apps do grupo "Cards" (2 ou mais) saem da lista comum e vão para a mini-seção
+  const { cards, others } = splitCardApps(apps);
+  const [first, ...rest] = others;
   const single = apps.length === 1;
 
   return (
@@ -159,28 +213,31 @@ export function TeamStudio({ team }: { team: Team }) {
           <h2 id="studio-apps" className="text-body-large font-semibold text-text-primary">
             {single ? 'Seu app' : 'Seus apps'}
           </h2>
-          {team.compact ? (
+          {others.length === 0 ? null : team.compact ? (
             <>
               <AppCard app={first} state={states[first.id]} wide featured />
-              <ul className="grid grid-cols-1 gap-space-2 sm:grid-cols-2 xl:grid-cols-3" aria-label="Outros apps">
-                {rest.map((a) => (
-                  <li key={a.id}>
-                    <AppRow app={a} state={states[a.id]} />
-                  </li>
-                ))}
-              </ul>
+              {rest.length > 0 && (
+                <ul className="grid grid-cols-1 gap-space-2 sm:grid-cols-2 xl:grid-cols-3" aria-label="Outros apps">
+                  {rest.map((a) => (
+                    <li key={a.id}>
+                      <AppRow app={a} state={states[a.id]} />
+                    </li>
+                  ))}
+                </ul>
+              )}
             </>
-          ) : single ? (
+          ) : others.length === 1 ? (
             <AppCard app={first} state={states[first.id]} wide />
           ) : (
             <ul className="grid grid-cols-1 gap-space-3 md:grid-cols-2 xl:grid-cols-3">
-              {apps.map((a) => (
+              {others.map((a) => (
                 <li key={a.id}>
                   <AppCard app={a} state={states[a.id]} />
                 </li>
               ))}
             </ul>
           )}
+          {cards.length > 0 && <CardsSection apps={cards} states={states} spaced={others.length > 0} />}
         </motion.section>
       )}
 

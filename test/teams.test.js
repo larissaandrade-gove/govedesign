@@ -12,7 +12,7 @@ register('data:text/javascript,' + encodeURIComponent(hooks));
 globalThis.__GOVE_LINKS_URL__ = '';
 
 const { APPS } = await import('../design-system/src/data/apps.ts');
-const { TEAMS, INSTRUCOES, teamApps } = await import('../design-system/src/data/teams.ts');
+const { TEAMS, INSTRUCOES, teamApps, CARD_GROUP, splitCardApps } = await import('../design-system/src/data/teams.ts');
 const { PROMPTS, contrastPairs } = await import('../design-system/src/data/prompts.ts');
 const { brandPalette, fonts, spacing } = await import('../design-system/src/data/tokens.js');
 const { LOGO_COLORS } = await import('../brand/logos.js');
@@ -38,8 +38,31 @@ test('equipes pedidas, com ids únicos e apps certos', () => {
   const by = Object.fromEntries(TEAMS.map((t) => [t.id, t]));
   assert.deepEqual(by['sucesso-operacoes'].apps, ['print-studio']);
   assert.deepEqual(by.produto.apps, ['atualizacoes']);
-  assert.deepEqual(by.vendas.apps, ['cases', 'studio-cards', 'criativos', 'eventos']);
+  assert.deepEqual(by.vendas.apps, ['studio-cards', 'criativos', 'eventos']);
+  assert.ok(!/cases/i.test(by.vendas.description), 'Vendas sem cases');
   assert.deepEqual(by['apoio-ia'].instrucoes, INSTRUCOES.map((s) => s.id));
+});
+
+test('Gerador de cases fora do Design System', () => {
+  assert.ok(!APPS.some((a) => a.id === 'cases' || /gerador de cases/i.test(a.name)));
+  for (const t of TEAMS) assert.ok(!t.apps.includes('cases'), t.id);
+});
+
+test('mini-seção Cards: 2 ou mais apps do grupo saem juntos, sem repetir app', () => {
+  assert.deepEqual([...CARD_GROUP.apps], ['atualizacoes', 'criativos', 'eventos', 'studio-cards']);
+  for (const id of CARD_GROUP.apps) assert.ok(APPS.some((a) => a.id === id), id);
+  for (const t of TEAMS) {
+    const apps = teamApps(t);
+    const { cards, others } = splitCardApps(apps);
+    assert.equal(cards.length + others.length, apps.length, t.id);
+    assert.equal(new Set([...cards, ...others].map((a) => a.id)).size, apps.length, t.id);
+    assert.ok(cards.length === 0 || cards.length >= 2, t.id);
+  }
+  const by = Object.fromEntries(TEAMS.map((t) => [t.id, splitCardApps(teamApps(t))]));
+  assert.deepEqual(by.marketing.cards.map((a) => a.id), ['atualizacoes', 'criativos', 'eventos', 'studio-cards']);
+  assert.deepEqual(by.marketing.others.map((a) => a.id), ['links', 'lp', 'print-studio']);
+  assert.deepEqual(by.vendas.others, []);
+  assert.deepEqual(by.produto.cards, []);
 });
 
 test('Kit de Boas-Vindas mantém o id; partes do Gerador abrem o Criativos na tela certa', () => {

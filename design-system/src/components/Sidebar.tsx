@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowsLeftRight, Books, House, List, MagnifyingGlass, Ticket
 import { groupOf, openSearch, type Group } from '../lib/useMobile';
 import { EASE } from '../lib/motion';
 import { APPS } from '../data/apps';
-import { INSTRUCOES, teamApps, type Team } from '../data/teams';
+import { CARD_GROUP, INSTRUCOES, splitCardApps, teamApps, type Team } from '../data/teams';
 import { appHref, type View } from '../lib/router';
 import { ThemeToggle } from './ThemeToggle';
 import { GoveLogo } from './GoveLogo';
@@ -123,6 +123,7 @@ const iconButton = 'flex size-12 shrink-0 items-center justify-center rounded-fu
 
 export function Sidebar({ view, team }: { view: View; team: Team | null }) {
   const apps = teamApps(team);
+  const { cards, others } = splitCardApps(apps);
   const status = useStatuses(apps);
   const active = activeOf(view);
   const [open, toggle] = useRail();
@@ -188,13 +189,29 @@ export function Sidebar({ view, team }: { view: View; team: Team | null }) {
                 <p className="px-space-2 pb-1 pt-space-1 text-caption font-semibold text-text-secondary" id="nav-apps">
                   Apps
                 </p>
-                <ul className="flex flex-col" aria-labelledby="nav-apps">
-                  {apps.map((a) => (
-                    <li key={a.id}>
-                      <DrawerItem href={appHref(a.id)} label={a.name} icon={a.icon} on={active === `app-${a.id}`} small soon={!isOpen(status[a.id] ?? 'ok')} />
-                    </li>
-                  ))}
-                </ul>
+                {others.length > 0 && (
+                  <ul className="flex flex-col" aria-labelledby="nav-apps">
+                    {others.map((a) => (
+                      <li key={a.id}>
+                        <DrawerItem href={appHref(a.id)} label={a.name} icon={a.icon} on={active === `app-${a.id}`} small soon={!isOpen(status[a.id] ?? 'ok')} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {cards.length > 0 && (
+                  <>
+                    <p className="px-space-2 pb-1 pt-space-1 text-[11px] font-semibold uppercase tracking-wide text-text-secondary" id="nav-cards">
+                      {CARD_GROUP.label}
+                    </p>
+                    <ul className="flex flex-col" aria-labelledby="nav-cards">
+                      {cards.map((a) => (
+                        <li key={a.id}>
+                          <DrawerItem href={appHref(a.id)} label={a.name} icon={a.icon} on={active === `app-${a.id}`} small soon={!isOpen(status[a.id] ?? 'ok')} />
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
               </>
             )}
             <hr className="mx-space-2 my-space-1 border-secondary" />
