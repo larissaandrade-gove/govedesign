@@ -416,7 +416,34 @@ const isUncertain = (e: any) => ['timeout', 'server_unavailable', 'upstream_erro
 const fieldError = (fields: Record<string, string>) => Object.assign(new Error('Revise os campos destacados.'), { fields });
 
 /** Convidados do evento de entrega: só quem pediu e a responsável (sem repetir). */
-export const eventAttendees = (requesterEmail: string) => [...new Set([requesterEmail.toLowerCase(), DESIGN_INBOX])].map((email) => ({ email }));
+export const eventAttendees = (requesterEmail: string) => [...new Set([String(requesterEmail ?? '').toLowerCase(), DESIGN_INBOX].filter(Boolean))].map((email) => ({ email }));
+
+/**
+ * No artefato, o banco compartilhado guarda só o id de quem pediu (sem nome nem
+ * e-mail). Um reenvio feito a partir da lista (página Solicitações) recebe o pedido
+ * do banco sem `requesterEmail`: recupera o e-mail da cópia deste navegador ou, se
+ * o pedido é de quem está vendo, do perfil (ou do e-mail lembrado no formulário).
+ */
+async function withRequester(t: StoredTicket): Promise<StoredTicket> {
+  if (t.requesterEmail) return t;
+  const local = readLocal().find((x) => x.id === t.id);
+  if (local?.requesterEmail) return { ...t, requesterEmail: local.requesterEmail, requesterName: t.requesterName || local.requesterName };
+  const user = await use('user');
+  const myId: string | undefined = user ? await user.id().catch(() => undefined) : undefined;
+  if (myId && t.requesterId === myId) {
+    const me = await currentUser('artifact');
+    let email = me?.email ?? '';
+    if (!email) {
+      try {
+        email = String(JSON.parse(window.localStorage.getItem('gove:solicitante') ?? '{}').requesterEmail ?? '');
+      } catch {
+        /* sem armazenamento */
+      }
+    }
+    if (email) return { ...t, requesterEmail: email, requesterName: t.requesterName || me?.name || nameFromEmail(email) };
+  }
+  throw new Error(`${t.id}: não foi possível identificar o e-mail de quem pediu. Reenvie pelo navegador em que o pedido foi aberto, ou pela conta de quem pediu.`);
+}
 
 /** O pedido já existe? (texto de busca do conector contém o código) */
 async function alreadyThere(mcp: any, server: string, tool: string, input: Record<string, unknown>, id: string, ms: number): Promise<boolean | null> {
@@ -440,7 +467,12 @@ export type SubmitOptions = {
  * mesmo e só os passos que falharam são refeitos, sem duplicar evento nem e-mail.
  */
 export async function submitTicket(mode: Mode, input: Ticket, opts: SubmitOptions = {}): Promise<SubmitResult> {
-  const { previous, timeoutMs = CONNECTOR_TIMEOUT_MS } = opts;
+  const { timeoutMs = CONNECTOR_TIMEOUT_MS } = opts;
+  let previous = opts.previous;
+  if (previous && mode === 'artifact' && !previous.requesterEmail) {
+    previous = await withRequester(previous);
+    input = { ...input, requesterEmail: previous.requesterEmail, requesterName: previous.requesterName };
+  }
   if (mode === 'server') {
     const url = previous ? `/api/tickets/${encodeURIComponent(previous.id)}/reenviar` : '/api/tickets';
     const r = await fetch(url, {

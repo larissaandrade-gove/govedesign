@@ -51,6 +51,24 @@ export function RequestFab({ aboveBar = false }: { aboveBar?: boolean }) {
     if (focusButton) button.current?.focus();
   }, []);
 
+  // A dica da primeira visita não pode cobrir botões dos apps: some em 8 s ou no
+  // primeiro clique fora dela (um clique dentro do app embutido tira o foco da janela)
+  useEffect(() => {
+    if (tip !== 'first') return;
+    const t = setTimeout(() => dismiss(), 8000);
+    const onDown = (e: PointerEvent) => {
+      if (!wrap.current?.contains(e.target as Node)) dismiss();
+    };
+    const onBlur = () => dismiss();
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [tip, dismiss]);
+
   // Esc fecha o balão
   useEffect(() => {
     if (tip === 'off') return;

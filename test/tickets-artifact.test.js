@@ -195,6 +195,38 @@ test('artefato: falha parcial é reenviada com o mesmo código, só no passo que
   assert.equal(marker(mcp.calls[0].input.body).calendar, true);
 });
 
+test('artefato: reenvio pela lista (pedido do banco, sem e-mail) usa o e-mail de quem pediu', async () => {
+  let calendarOff = true;
+  const mcp = fakeMcp({
+    create_event: () => {
+      if (calendarOff) throw Object.assign(new Error('reconectar'), { code: 'needs_reauth' });
+      return { payload: { id: 'e1' } };
+    },
+  });
+  const { db, mem } = setup({ mcp });
+  const { submitTicket } = await load();
+  const first = await submitTicket('artifact', freshTicket());
+  assert.equal(first.ticket.status.calendar, 'falhou');
+  // Como a página Solicitações recebe o pedido: do banco, sem nome nem e-mail
+  const fromDb = { ...db.store.get(`tickets/${first.ticket.id}`), id: first.ticket.id, requesterName: 'Ana Souza' };
+  assert.equal(fromDb.requesterEmail, undefined);
+  calendarOff = false;
+  mcp.calls.length = 0;
+  // Outro navegador (sem a cópia local): vale o e-mail do perfil de quem pediu
+  mem.clear();
+  const again = await submitTicket('artifact', fromDb, { previous: fromDb });
+  assert.deepEqual(mcp.calls.map((c) => c.tool), ['create_event']);
+  assert.deepEqual(mcp.calls[0].input.attendees, [{ email: 'ana.souza@gove.digital' }, { email: DESIGN_INBOX }]);
+  assert.match(mcp.calls[0].input.description, /ana\.souza@gove\.digital/);
+  assert.equal(again.ticket.status.calendar, 'ok');
+  assert.equal(db.store.get(`tickets/${first.ticket.id}`).requesterEmail, undefined); // o banco continua sem e-mail
+
+  // Pedido de outra pessoa, sem cópia local: não inventa convidado, avisa
+  mem.clear();
+  const other = { ...fromDb, requesterId: 'u-outra', status: { ...fromDb.status, calendar: 'falhou' } };
+  await assert.rejects(submitTicket('artifact', other, { previous: other }), /e-mail de quem pediu/);
+});
+
 test('artefato: limite de tempo por chamada; no reenvio confere antes de recriar', async () => {
   let created = 0;
   const mcp = fakeMcp({
