@@ -38,23 +38,16 @@ function useCardStates(apps: GoveApp[]): Record<string, CardState> {
 const cardBase = 'flex h-full overflow-hidden rounded-lg border border-secondary bg-background no-underline shadow-md';
 const cardLive = 'transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-1 hover:border-lilac hover:shadow-card-hover';
 
-/** Card grande: tela do app, nome, resumo e recursos. `wide` deixa a imagem ao lado (destaque). */
+/** Card grande: nome, resumo e recursos (sem a tela do app). `wide`: destaque em largura total. */
 function AppCard({ app, state, wide = false, featured = false }: { app: GoveApp; state: CardState; wide?: boolean; featured?: boolean }) {
-  // Destaque compacto (Marketing): no celular, sem a tela do app
   const Icon = app.icon;
-  const shot = app.shots[0];
   return (
     <a
       href={state.href}
       aria-disabled={!state.href || undefined}
       aria-label={state.label}
-      className={`${cardBase} flex-col ${wide ? 'md:flex-row' : ''} ${state.href ? cardLive : 'cursor-default'}`}
+      className={`${cardBase} flex-col ${state.href ? cardLive : 'cursor-default'}`}
     >
-      {shot && (
-        <span className={`relative block shrink-0 overflow-hidden bg-surface ${wide ? 'aspect-[16/9] md:aspect-auto md:w-1/2' : 'aspect-[16/9]'} ${featured ? 'max-md:hidden' : ''}`}>
-          <img src={shot.src} alt="" loading="lazy" className={`absolute inset-0 h-full w-full object-cover object-top ${state.href ? '' : 'opacity-60'}`} />
-        </span>
-      )}
       <span className="flex flex-1 flex-col gap-space-2 p-space-3">
         <span className="flex items-start gap-space-2">
           <span className="flex size-12 shrink-0 items-center justify-center rounded-md bg-secondary text-highlight" aria-hidden>
@@ -102,18 +95,19 @@ function AppRow({ app, state }: { app: GoveApp; state: CardState }) {
         <Icon className="size-5" />
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate font-display text-body font-bold text-text-primary">{app.name}</span>
-        <span className="line-clamp-2 text-caption text-text-secondary">{app.tagline}</span>
+        <span className="font-display text-body font-bold leading-snug text-text-primary">{app.name}</span>
+        <span className="text-caption text-text-secondary">{app.tagline}</span>
+        {/* Selo (Em breve, No computador) abaixo do texto: não aperta o nome em telas estreitas */}
+        {state.badge && <span className="mt-1 flex">{state.badge}</span>}
       </span>
-      {state.badge ?? <CaretRight className="size-5 shrink-0 text-text-muted" aria-hidden />}
+      {!state.badge && <CaretRight className="size-5 shrink-0 text-text-muted" aria-hidden />}
     </a>
   );
 }
 
-/** Card da mini-seção "Cards": tela do app no mesmo formato, nome e uma linha; altura igual na grade. */
+/** Card da mini-seção "Cards": ícone, nome e uma linha; altura igual na grade (sem a tela do app). */
 function CardTile({ app, state }: { app: GoveApp; state: CardState }) {
   const Icon = app.icon;
-  const shot = app.shots[0];
   return (
     <a
       href={state.href}
@@ -121,9 +115,6 @@ function CardTile({ app, state }: { app: GoveApp; state: CardState }) {
       aria-label={state.label}
       className={`${cardBase} flex-col shadow-sm ${state.href ? cardLive : 'cursor-default'}`}
     >
-      <span className="relative block aspect-[16/10] shrink-0 overflow-hidden bg-surface">
-        {shot && <img src={shot.src} alt="" loading="lazy" className={`absolute inset-0 h-full w-full object-cover object-top ${state.href ? '' : 'opacity-60'}`} />}
-      </span>
       <span className="flex flex-1 flex-col gap-space-1 p-space-2">
         <span className="flex items-center gap-space-1">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-secondary text-highlight" aria-hidden>
